@@ -1,6 +1,7 @@
 import {
   Action,
   ActionPanel,
+  Clipboard,
   Color,
   Icon,
   List,
@@ -10,7 +11,15 @@ import {
 } from "@raycast/api";
 import { useCachedPromise } from "@raycast/utils";
 import { useMemo, useState } from "react";
-import { listRuns, listWorkers, NtnError, type Worker } from "./lib/ntn";
+import {
+  getOAuthRedirectUrl,
+  listCapabilities,
+  listRuns,
+  listWorkers,
+  NtnError,
+  type Capability,
+  type Worker,
+} from "./lib/ntn";
 import { formatDateTime, formatRelative } from "./lib/format";
 import { useWorkerLocation } from "./lib/workerLocation";
 import RunsView from "./views/Runs";
@@ -18,6 +27,8 @@ import CapabilitiesView from "./views/Capabilities";
 import EnvVarsView from "./views/EnvVars";
 import SyncStatusView from "./views/SyncStatus";
 import DeployView from "./views/Deploy";
+import OAuthPicker from "./views/OAuthPicker";
+import OAuthStartView from "./views/OAuthStart";
 import { SetWorkerLocationForm } from "./views/SetWorkerLocation";
 
 type LastRunMap = Record<string, string | null>;
@@ -134,6 +145,61 @@ function WorkerItem({
 }) {
   const [location] = useWorkerLocation(worker.workerId);
   const { push } = useNavigation();
+
+  async function handleCopyOAuthUrl() {
+    const toast = await showToast({
+      style: Toast.Style.Animated,
+      title: "Fetching OAuth redirect URL",
+    });
+    try {
+      const url = await getOAuthRedirectUrl();
+      await Clipboard.copy(url);
+      toast.style = Toast.Style.Success;
+      toast.title = "OAuth redirect URL copied";
+      toast.message = url;
+    } catch (err) {
+      toast.style = Toast.Style.Failure;
+      toast.title = "Failed to fetch OAuth URL";
+      toast.message = err instanceof NtnError ? err.message : String(err);
+    }
+  }
+
+  async function handleStartOAuth() {
+    const toast = await showToast({
+      style: Toast.Style.Animated,
+      title: "Looking up OAuth capabilities",
+    });
+    let capabilities: Capability[];
+    try {
+      capabilities = await listCapabilities(worker.workerId);
+    } catch (err) {
+      toast.style = Toast.Style.Failure;
+      toast.title = "Failed to list capabilities";
+      toast.message = err instanceof NtnError ? err.message : String(err);
+      return;
+    }
+    const oauthCaps = capabilities.filter((c) => c._tag === "oauth");
+    if (oauthCaps.length === 0) {
+      toast.style = Toast.Style.Failure;
+      toast.title = "No OAuth capabilities";
+      toast.message = `${worker.name} has no OAuth capabilities to start.`;
+      return;
+    }
+    toast.hide();
+    if (oauthCaps.length === 1) {
+      push(<OAuthStartView worker={worker} capability={oauthCaps[0]} />);
+      return;
+    }
+    push(
+      <OAuthPicker
+        worker={worker}
+        capabilities={oauthCaps}
+        onPick={(cap) => {
+          push(<OAuthStartView worker={worker} capability={cap} />);
+        }}
+      />,
+    );
+  }
 
   function handleDeploy() {
     if (location) {
@@ -253,6 +319,18 @@ function WorkerItem({
             icon={Icon.ArrowClockwise}
             target={<SyncStatusView worker={worker} />}
           />
+          <ActionPanel.Section title="OAuth">
+            <Action
+              title="Copy OAuth URL"
+              icon={Icon.Link}
+              onAction={handleCopyOAuthUrl}
+            />
+            <Action
+              title="Start OAuth"
+              icon={Icon.Lock}
+              onAction={handleStartOAuth}
+            />
+          </ActionPanel.Section>
           <ActionPanel.Section>
             <Action
               title="Deploy Worker"

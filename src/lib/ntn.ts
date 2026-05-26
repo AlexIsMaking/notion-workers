@@ -254,11 +254,17 @@ export function streamDeploy(
   return attachStream(child, callbacks);
 }
 
-export async function startOAuth(
+export async function getOAuthRedirectUrl(): Promise<string> {
+  const stdout = await run(["workers", "oauth", "show-redirect-url"]);
+  return stdout.trim();
+}
+
+export function streamOAuthStart(
   workerId: string,
   key: string,
-): Promise<unknown> {
-  return runJson<unknown>([
+  callbacks: StreamCallbacks,
+): StreamHandle {
+  const child = spawn(NTN_BIN, [
     "workers",
     "oauth",
     "start",
@@ -266,6 +272,7 @@ export async function startOAuth(
     "--worker-id",
     workerId,
   ]);
+  return attachStream(child, callbacks);
 }
 
 export async function getOAuthToken(
