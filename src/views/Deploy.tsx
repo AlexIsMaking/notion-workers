@@ -9,6 +9,18 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { streamDeploy, type StreamHandle, type Worker } from "../lib/ntn";
 
+const TAIL_LINES = 15;
+
+function tail(
+  text: string,
+  lines: number,
+): { text: string; truncated: number } {
+  const all = text.split("\n");
+  if (all.length <= lines) return { text, truncated: 0 };
+  const slice = all.slice(all.length - lines);
+  return { text: slice.join("\n"), truncated: all.length - lines };
+}
+
 export default function DeployView({
   worker,
   location,
@@ -21,6 +33,7 @@ export default function DeployView({
     undefined,
   );
   const [isRunning, setIsRunning] = useState(true);
+  const [showFull, setShowFull] = useState(false);
   const handleRef = useRef<StreamHandle | null>(null);
 
   useEffect(() => {
@@ -64,10 +77,18 @@ export default function DeployView({
       ? "_Deploy succeeded._"
       : `_Deploy failed (exit ${exitCode ?? "?"})._`;
 
+  const { text: tailed, truncated } = tail(output, TAIL_LINES);
+  const displayed = showFull ? output : tailed;
+  const truncatedNotice =
+    !showFull && truncated > 0
+      ? `_…${truncated} earlier line${truncated === 1 ? "" : "s"} hidden. Use "Show Full Log" to see everything._\n\n`
+      : "";
+
   const markdown =
     `### Deploying ${worker.name}\n` +
     `\`${location}\`\n\n` +
-    (output ? "```\n" + output + "\n```" : "_Waiting for output…_") +
+    truncatedNotice +
+    (displayed ? "```\n" + displayed + "\n```" : "_Waiting for output…_") +
     `\n\n${statusLine}`;
 
   return (
@@ -78,6 +99,13 @@ export default function DeployView({
       actions={
         <ActionPanel>
           <Action.CopyToClipboard title="Copy Output" content={output} />
+          {truncated > 0 || showFull ? (
+            <Action
+              title={showFull ? "Show Tail Only" : "Show Full Log"}
+              icon={showFull ? Icon.ArrowDown : Icon.List}
+              onAction={() => setShowFull((v) => !v)}
+            />
+          ) : null}
           {isRunning ? (
             <Action
               title="Cancel Deploy"
