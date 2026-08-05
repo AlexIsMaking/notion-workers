@@ -62,7 +62,7 @@ export default function CapabilitiesView({ worker }: { worker: Worker }) {
       ))}
       {!isLoading && capabilities.length === 0 ? (
         <List.EmptyView
-          icon={Icon.Wrench}
+          icon={Icon.WrenchScrewdriver}
           title="No capabilities"
           description={`${worker.name} has no registered capabilities.`}
           actions={

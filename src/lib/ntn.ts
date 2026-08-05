@@ -118,7 +118,14 @@ export async function listWebhooks(workerId: string): Promise<Webhook[]> {
 }
 
 export async function listRuns(workerId: string): Promise<Run[]> {
-  return runJson<Run[]>(["workers", "runs", "list", workerId]);
+  // Newer ntn versions wrap the array in `{ runs: [...] }`; older ones return it bare.
+  const result = await runJson<Run[] | { runs: Run[] }>([
+    "workers",
+    "runs",
+    "list",
+    workerId,
+  ]);
+  return Array.isArray(result) ? result : (result.runs ?? []);
 }
 
 export async function findRun(
